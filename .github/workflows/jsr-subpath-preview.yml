@@ -1,0 +1,63 @@
+name: Patched Deno preview
+on:
+  push:
+    branches: ['preview/jsr-subpaths-f66078a']
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Check out patched Deno
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Initialize build submodule
+        run: git submodule update --init --depth=1 -- tests/util/std
+      - name: Build Linux x64 preview against Debian bookworm
+        run: |
+          docker run --rm --platform linux/amd64 \
+            -v "$GITHUB_WORKSPACE:/src" -w /src \
+            -e DENO_CANARY=true \
+            -e DENO_SNAPSHOT_MINIFY_SOURCES=1 \
+            -e CARGO_PROFILE_RELEASE_LITE_DEBUG=0 \
+            -e CARGO_PROFILE_RELEASE_LITE_INCREMENTAL=false \
+            -e CARGO_PROFILE_RELEASE_LITE_LTO=false \
+            rust:1.95.0-bookworm@sha256:4c2fd73ef19c5ef9d54bee03b06b2839a392604fbfcd578ed948b71b37c1d7fb \
+            bash -euxc 'apt-get update && apt-get install -y --no-install-recommends clang lld cmake ninja-build python3 pkg-config libglib2.0-dev && git config --global --add safe.directory /src && rustc --version && CC=clang CXX=clang++ RUSTFLAGS="--cfg tokio_unstable -C link-arg=-fuse-ld=lld" cargo build --locked --profile release-lite -p deno --bin deno && strip target/release-lite/deno'
+      - name: Verify the native JSR subpath
+        run: |
+          binary="$GITHUB_WORKSPACE/target/release-lite/deno"
+          "$binary" --version
+          smoke=$(mktemp -d)
+          cd "$smoke"
+          cat > deno.json <<'EOF'
+          {"imports":{"@kjanat/micro509":"jsr:@kjanat/micro509@0.23.1"},"nodeModulesDir":"auto","jsrDepsInNodeModules":true,"minimumDependencyAge":{"age":"0"}}
+          EOF
+          cat > smoke.ts <<'EOF'
+          import { verifyJwtOrThrow } from "@kjanat/micro509/jose";
+          if (typeof verifyJwtOrThrow !== "function") throw new Error("Missing export");
+          EOF
+          "$binary" install
+          "$binary" run --frozen smoke.ts
+          "$binary" check --frozen smoke.ts
+          "$binary" run --frozen --node-modules-dir=none smoke.ts
+      - name: Package preview
+        run: |
+          mkdir -p "$RUNNER_TEMP/preview"
+          cp target/release-lite/deno "$RUNNER_TEMP/preview/deno"
+          cd "$RUNNER_TEMP/preview"
+          zip -9 deno-x86_64-unknown-linux-gnu.zip deno
+          sha256sum deno-x86_64-unknown-linux-gnu.zip > deno-x86_64-unknown-linux-gnu.zip.sha256sum
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create 'preview-jsr-subpaths-f66078a' \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title 'Deno JSR subpath fix preview (f66078a)' \
+            --notes "Linux x86_64 preview of Deno source f66078af26fa000e1596bca4a32294c40e811561, built on Debian bookworm with Rust 1.95.0, using the release-lite profile without LTO. Build and smoke test: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "$RUNNER_TEMP/preview/deno-x86_64-unknown-linux-gnu.zip" \
+            "$RUNNER_TEMP/preview/deno-x86_64-unknown-linux-gnu.zip.sha256sum"
