@@ -20,7 +20,6 @@ jobs:
           docker run --rm --platform linux/amd64 \
             -v "$GITHUB_WORKSPACE:/src" -w /src \
             -e DENO_CANARY=true \
-            -e DENO_SNAPSHOT_MINIFY_SOURCES=1 \
             -e CARGO_PROFILE_RELEASE_LITE_DEBUG=0 \
             -e CARGO_PROFILE_RELEASE_LITE_INCREMENTAL=false \
             -e CARGO_PROFILE_RELEASE_LITE_LTO=false \
@@ -58,6 +57,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --latest=false \
             --title 'Deno JSR subpath fix preview (f66078a)' \
-            --notes "Linux x86_64 preview of Deno source f66078af26fa000e1596bca4a32294c40e811561, built on Debian bookworm with Rust 1.95.0, using the release-lite profile without LTO. Build and smoke test: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --notes "Linux x86_64 preview of Deno source f66078af26fa000e1596bca4a32294c40e811561, built on Debian bookworm with Rust 1.95.0, using the release-lite profile without LTO or optional snapshot source minification. Build and smoke test: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             "$RUNNER_TEMP/preview/deno-x86_64-unknown-linux-gnu.zip" \
             "$RUNNER_TEMP/preview/deno-x86_64-unknown-linux-gnu.zip.sha256sum"
